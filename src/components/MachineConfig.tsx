@@ -2,8 +2,12 @@ import React, { useRef } from 'react';
 import { Monitor, AlertTriangle, CheckCircle2, Download, FileUp, X } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import { BrokenFileStatus } from '../types';
+import { parseMachineRoomRows } from '../utils/labSeatingAssign';
+import { RoomMachineSplit } from '../utils/excelExport';
 
 interface MachineConfigProps {
+  setNewMachinesFromFile: (list: number[] | null) => void;
+  roomMachineSplit: RoomMachineSplit;
   totalMachines: number;
   setTotalMachines: (n: number) => void;
   brokenMachinesStr: string;
@@ -32,7 +36,9 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
   setBrokenExcelFile,
   brokenFileStatus,
   setBrokenFileStatus,
-  onDownloadBrokenTemplate
+  onDownloadBrokenTemplate,
+  setNewMachinesFromFile,
+  roomMachineSplit
 }) => {
   const brokenFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,111 +67,25 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
           return;
         }
 
-        let machineColIndex = 0;
-        let statusColIndex = 1;
-        let startRowIndex = 0;
+        const parsed = parseMachineRoomRows(json);
+        setBrokenMachinesStr(parsed.broken.join(', '));
+        setNewMachinesFromFile(parsed.newMachines);
 
-        let headerFound = false;
-        const maxScanRows = Math.min(10, json.length);
-        for (let r = 0; r < maxScanRows; r++) {
-          const row = json[r];
-          if (!row || !Array.isArray(row)) continue;
-
-          let foundMachineCol = -1;
-          let foundStatusCol = -1;
-
-          row.forEach((cell, idx) => {
-            const cellStr = String(cell || '').toLowerCase().trim();
-            if (cellStr.includes('số máy') || cellStr.includes('so may') || cellStr === 'máy' || cellStr === 'may') {
-              foundMachineCol = idx;
-            }
-            if (
-              cellStr.includes('bị hỏng') ||
-              cellStr.includes('bi hong') ||
-              cellStr.includes('hỏng') ||
-              cellStr.includes('hư') ||
-              cellStr.includes('tình trạng') ||
-              cellStr.includes('status')
-            ) {
-              foundStatusCol = idx;
-            }
-          });
-
-          if (foundMachineCol !== -1 && foundStatusCol !== -1) {
-            machineColIndex = foundMachineCol;
-            statusColIndex = foundStatusCol;
-            startRowIndex = r + 1;
-            headerFound = true;
-            break;
-          }
-        }
-
-        if (!headerFound && json.length > 0) {
-          const firstRow = json[0];
-          const firstCellStr = String(firstRow?.[0] || '').trim();
-          if (isNaN(Number(firstCellStr)) && !/\d+/.test(firstCellStr)) {
-            startRowIndex = 1;
-          } else {
-            startRowIndex = 0;
-          }
-        }
-
-        const brokenList: number[] = [];
-        let maxMachineNumber = 0;
-
-        for (let r = startRowIndex; r < json.length; r++) {
-          const row = json[r];
-          if (!row || row.length === 0) continue;
-
-          const machineCell = row[machineColIndex];
-          const statusCell = row[statusColIndex];
-
-          if (machineCell === undefined || machineCell === null || String(machineCell).trim() === '') {
-            continue;
-          }
-
-          let machineNum: number | null = null;
-          if (typeof machineCell === 'number') {
-            machineNum = Math.floor(machineCell);
-          } else {
-            const match = String(machineCell).match(/\d+/);
-            if (match) {
-              machineNum = parseInt(match[0], 10);
-            }
-          }
-
-          if (machineNum !== null && !isNaN(machineNum) && machineNum > 0) {
-            if (machineNum > maxMachineNumber) {
-              maxMachineNumber = machineNum;
-            }
-
-            const statusStr = String(statusCell ?? '').trim().toLowerCase();
-            const isBroken =
-              statusStr === 'x' ||
-              statusStr.startsWith('x') ||
-              statusStr.includes('hỏng') ||
-              statusStr.includes('hư') ||
-              statusStr === '1';
-
-            if (isBroken) {
-              brokenList.push(machineNum);
-            }
-          }
-        }
-
-        const uniqueBroken = Array.from(new Set(brokenList)).sort((a, b) => a - b);
-        setBrokenMachinesStr(uniqueBroken.join(', '));
-
-        if (maxMachineNumber > 0 && maxMachineNumber > totalMachines) {
-          setTotalMachines(maxMachineNumber);
+        // Giống pcgd: số máy của phòng = số dòng máy trong file (giáo viên vẫn sửa tay được)
+        if (parsed.machineCount > 0) {
+          setTotalMachines(parsed.machineCount);
         }
 
         setBrokenExcelFile(uploadedFile);
         setBrokenFileStatus({
           fileName: uploadedFile.name,
-          brokenCount: uniqueBroken.length,
-          totalInFile: maxMachineNumber || totalMachines,
-          brokenList: uniqueBroken
+          brokenCount: parsed.broken.length,
+          totalInFile: parsed.machineCount,
+          machineCount: parsed.machineCount,
+          maxMachineNumber: parsed.maxMachineNumber,
+          brokenList: parsed.broken,
+          newList: parsed.newMachines ?? [],
+          hasNewColumn: parsed.hasNewColumn
         });
       } catch (err) {
         console.error('Lỗi khi đọc file máy hỏng:', err);
@@ -179,6 +99,7 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
   const handleClearBrokenExcel = () => {
     setBrokenExcelFile(null);
     setBrokenFileStatus(null);
+    setNewMachinesFromFile(null);
     if (brokenFileInputRef.current) {
       brokenFileInputRef.current.value = '';
     }
@@ -232,7 +153,7 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
       {/* Nhập từ file Excel máy hỏng */}
       <div className="pt-2 border-t border-slate-200/80">
         <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-          📁 Nhập từ file Excel máy hỏng (Cột A: Số máy | Cột B: Bị hỏng đánh dấu 'x')
+          📁 Nhập từ file Excel (Số máy | Bị hỏng | Máy mới — đánh dấu x)
         </label>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -257,7 +178,12 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
               <div className="flex items-center gap-2 truncate">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span className="truncate">
-                  <strong>{brokenFileStatus.fileName}</strong>: Phát hiện <strong>{brokenFileStatus.brokenCount} máy hỏng</strong> (Máy {brokenFileStatus.brokenList.join(', ') || 'không có'})
+                  <strong>{brokenFileStatus.fileName}</strong>: <strong>{brokenFileStatus.brokenCount} máy hỏng</strong>
+                  {brokenFileStatus.brokenList.length > 0 ? ` (${brokenFileStatus.brokenList.join(', ')})` : ''}
+                  {brokenFileStatus.hasNewColumn
+                    && brokenFileStatus.newList.length > 0
+                    ? `. Máy mới: ${brokenFileStatus.newList.length} (${brokenFileStatus.newList.join(', ')}). Còn lại là máy cũ.`
+                    : '. Không chỉ định máy mới, các máy như nhau.'}
                 </span>
               </div>
               <button
@@ -287,6 +213,20 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
           Hoạt động tốt: <strong>{goodMachinesCount}</strong> máy
         </span>
+        {roomMachineSplit.hasNewMachines ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-900 border border-amber-200 px-3 py-1.5 rounded-lg font-medium">
+              Máy cũ: <strong>{roomMachineSplit.oldCount}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-sky-50 text-sky-900 border border-sky-200 px-3 py-1.5 rounded-lg font-medium">
+              Máy mới: <strong>{roomMachineSplit.newCount}</strong>
+            </span>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg font-medium">
+            Không chỉ định máy mới: các máy như nhau
+          </span>
+        )}
       </div>
 
       {/* Checkbox chia đều */}
@@ -300,10 +240,10 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
         />
         <div>
           <label htmlFor="assignShared" className="text-xs font-semibold text-blue-950 cursor-pointer select-none">
-            Tự động chia đều máy cho các học sinh dư (Ghi rõ: "Ngồi chung Máy...")
+            Máy có 2–3 học sinh: cả nhóm đều ghi "Ngồi chung Máy..."
           </label>
           <p className="text-[11px] text-blue-800/90 mt-0.5 leading-relaxed">
-            Thuật toán chia đều thông minh: Ưu tiên 1 học sinh/máy; nếu sĩ số nhiều hơn máy tốt sẽ ghép 2 hs/máy; nếu thiếu nhiều máy sẽ cân đối đều 2 và 3 hs/máy (không bao giờ dồn 4–5 học sinh vào 1 máy).
+            Có đánh dấu máy mới: học sinh ngồi máy cũ tuần này thì tuần sau ngồi máy mới (không đánh dấu thì các máy như nhau, không luân phiên). Phòng còn máy trống thì rải học sinh ra máy trống trước rồi mới ghép (khi đó vài em có thể ngồi lại cùng loại máy, xoay vòng các em). Ghép đều 2 học sinh/máy, chỉ lên 3 khi nhóm đông hơn số máy của nhóm đó. Bỏ chọn nếu chỉ muốn ghi "Ngồi chung" mà không kèm số máy.
           </p>
         </div>
       </div>

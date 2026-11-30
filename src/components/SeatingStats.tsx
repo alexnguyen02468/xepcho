@@ -18,7 +18,9 @@ export const SeatingStats: React.FC<SeatingStatsProps> = ({
 }) => {
   const curClass = resultClasses[selectedClassIdx];
   const curGoodMachines = curClass?.totalGoodMachines ?? goodMachinesCount;
-  const curStats = curClass ? computeClassMachineStats(curClass.students.length, curGoodMachines) : null;
+  const curStats = curClass
+    ? (curClass.weekStats ?? computeClassMachineStats(curClass.students.length, curGoodMachines))
+    : null;
 
   return (
     <div className="space-y-4">
@@ -56,7 +58,7 @@ export const SeatingStats: React.FC<SeatingStatsProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {resultClasses.map((cls, idx) => {
-                const stats = computeClassMachineStats(
+                const stats = cls.weekStats ?? computeClassMachineStats(
                   cls.students.length,
                   cls.totalGoodMachines ?? goodMachinesCount
                 );
@@ -142,7 +144,7 @@ export const SeatingStats: React.FC<SeatingStatsProps> = ({
               <span>Số máy tốt: <strong>{curGoodMachines} máy</strong></span>
             </div>
             <div>
-              <span>Kế hoạch: <strong>35 tuần luân phiên</strong> (Tuần 1 → Tuần 35)</span>
+              <span>Kế hoạch: <strong>35 tuần</strong>{curClass.assessmentNote ? ` — ${curClass.assessmentNote}` : ''}</span>
             </div>
           </div>
 
