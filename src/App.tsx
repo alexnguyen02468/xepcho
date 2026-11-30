@@ -168,7 +168,7 @@ export default function App() {
     setResultClasses(computed);
     setSelectedClassIdx(0);
     setProcessSuccessMessage(
-      `Đã nạp thành công dữ liệu mẫu gồm 2 lớp (10A1 và 10A2) với ${goodMachines.length} máy tốt. Bạn có thể xem kết quả trực tiếp hoặc bấm "Tải lại file Excel (.xlsx)"!`
+      `Đã nạp thành công dữ liệu mẫu gồm 2 lớp (9A1 và 9A2) với ${goodMachines.length} máy tốt. Bạn có thể xem kết quả trực tiếp hoặc bấm "Tải lại file Excel (.xlsx)"!`
     );
   };
 

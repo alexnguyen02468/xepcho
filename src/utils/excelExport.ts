@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { ClassSeatingResult } from '../types';
-import { computeClassMachineStats } from './seatingLogic';
+import { computeClassMachineStats, SAMPLE_STUDENT_CLASSES } from './seatingLogic';
 import { writeClassWeekSheet } from './practiceWeekSheet';
 
 export interface RoomMachineSplit {
@@ -261,48 +261,17 @@ export async function downloadBrokenMachinesTemplate(totalMachines: number): Pro
 }
 
 /**
- * Tải file Excel mẫu danh sách học sinh (nhiều lớp, mỗi sheet 1 lớp)
+ * Tải file Excel mẫu danh sách học sinh: 2 lớp 9A1, 9A2 (mỗi sheet 1 lớp), chỉ cột STT và Họ và tên.
+ * Nút "Thử dữ liệu mẫu" dùng cùng dữ liệu này (SAMPLE_STUDENT_CLASSES).
  */
 export async function downloadStudentListTemplate(): Promise<void> {
   const workbook = new ExcelJS.Workbook();
 
-  const classData = [
-    {
-      name: '10A1',
-      students: [
-        'Nguyễn An Bình', 'Trần Bảo Châu', 'Lê Hoàng Dũng', 'Phạm Quỳnh Giang',
-        'Hoàng Minh Hải', 'Vũ Thu Hương', 'Đặng Gia Huy', 'Bùi Bích Hạnh',
-        'Đỗ Tuấn Kiệt', 'Hồ Mỹ Linh', 'Ngô Quang Long', 'Dương Thúy Mai',
-        'Lý Quốc Nam', 'Võ Phương Nga', 'Trịnh Hữu Nghĩa', 'Phan Kim Ngân',
-        'Mai Trọng Nhân', 'Cao Tuyết Nhung', 'Lương Thành Phát', 'Tô Lan Phương',
-        'Tạ Hữu Phước', 'Đinh Thanh Quân', 'Lâm Thảo Quyên', 'Chu Minh Sang',
-        'Đoàn Như Quỳnh', 'Hà Vĩnh Thụy', 'Bạch Ngọc Trinh', 'Diệp Anh Tú',
-        'Nghiêm Quốc Uy', 'Lục Thùy Vân', 'Quách Đình Vũ', 'Chung Cẩm Tú',
-        'Thái Nhật Minh', 'Phùng Khánh Linh', 'Tôn Thất Bách', 'Trương Vĩnh Kỳ'
-      ]
-    },
-    {
-      name: '10A2',
-      students: [
-        'Nguyễn Văn An', 'Lê Thị Ánh', 'Trần Quốc Bảo', 'Phạm Đình Chiểu',
-        'Hoàng Đức Duy', 'Vũ Hồng Đăng', 'Đỗ Minh Đức', 'Bùi Hoàng Gia',
-        'Đặng Ngọc Hà', 'Hồ Thái Hưng', 'Ngô Đức Khang', 'Dương Khánh Linh',
-        'Lý Gia Mẫn', 'Võ Hoài Nam', 'Trịnh Bích Ngọc', 'Phan Hải Phong',
-        'Mai Đăng Quang', 'Cao Thùy Trang', 'Lương Vĩnh Thuận', 'Tô Minh Tiến',
-        'Tạ Phương Thảo', 'Đinh Quốc Toàn', 'Lâm Tuấn Tú', 'Chu Ánh Tuyết',
-        'Đoàn Văn Tuyên', 'Hà Thảo Vy', 'Bạch Gia Uyên', 'Diệp Minh Vương',
-        'Nghiêm Hoàng Long', 'Lục Tấn Đạt', 'Quách Gia Bảo', 'Chung Thanh Bình'
-      ]
-    }
-  ];
-
-  classData.forEach(c => {
+  SAMPLE_STUDENT_CLASSES.forEach(c => {
     const ws = workbook.addWorksheet(c.name);
     ws.columns = [
       { header: 'STT', key: 'stt', width: 8 },
-      { header: 'Họ và tên', key: 'name', width: 30 },
-      { header: 'Ngày sinh', key: 'dob', width: 14 },
-      { header: 'Giới tính', key: 'gender', width: 12 }
+      { header: 'Họ và tên', key: 'name', width: 30 }
     ];
 
     const hRow = ws.getRow(1);
@@ -314,16 +283,9 @@ export async function downloadStudentListTemplate(): Promise<void> {
     });
 
     c.students.forEach((name, idx) => {
-      const row = ws.addRow({
-        stt: idx + 1,
-        name,
-        dob: '15/08/2009',
-        gender: idx % 2 === 0 ? 'Nam' : 'Nữ'
-      });
+      const row = ws.addRow({ stt: idx + 1, name });
       row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
       row.getCell(2).alignment = { vertical: 'middle', horizontal: 'left' };
-      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
-      row.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
     });
   });
 
