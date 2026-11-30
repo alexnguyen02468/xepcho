@@ -1,8 +1,39 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Eye, Download, FileSpreadsheet } from 'lucide-react';
 import { ClassSeatingResult } from '../types';
 import { SeatingStats } from './SeatingStats';
 import { handleDownloadCsv } from '../utils/excelExport';
+import { splitSeatRuns } from '../utils/labSeatingAssign';
+
+/** Một nửa danh sách lớp của một tuần, giống trang tuần trong file Excel. */
+function WeekHalfTable({ rows }: { rows: { stt: number | string; name: string; seat: string }[] }) {
+  return (
+    <table className="w-full text-xs border border-slate-200">
+      <thead className="bg-rose-50 text-rose-700">
+        <tr>
+          <th className="px-2 py-1 text-center w-10">STT</th>
+          <th className="px-2 py-1 text-left">Họ và tên</th>
+          <th className="px-2 py-1 text-left">Chỗ ngồi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, index) => (
+          <tr key={`${row.stt}-${row.name}-${index}`} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+            <td className="px-2 py-0.5 text-center border-t border-slate-100">{row.stt}</td>
+            <td className="px-2 py-0.5 border-t border-slate-100">{row.name}</td>
+            <td className="px-2 py-0.5 border-t border-slate-100 whitespace-nowrap font-semibold">
+              {splitSeatRuns(row.seat).map((run, runIndex) => (
+                <span key={runIndex} className={run.kind === 'machine' ? 'text-red-600' : 'text-blue-700'}>
+                  {run.text}
+                </span>
+              ))}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 interface SeatingPreviewProps {
   resultClasses: ClassSeatingResult[];
@@ -19,9 +50,17 @@ export const SeatingPreview: React.FC<SeatingPreviewProps> = ({
   goodMachinesCount,
   onExportAllExcel
 }) => {
+  const [previewWeek, setPreviewWeek] = useState(0);
   if (resultClasses.length === 0) return null;
 
   const currentClass = resultClasses[selectedClassIdx];
+  const weekStudents = currentClass?.students ?? [];
+  const weekMid = Math.ceil(weekStudents.length / 2);
+  const toWeekRow = (student: ClassSeatingResult['students'][number]) => ({
+    stt: student.stt,
+    name: student.name,
+    seat: student.weeks[previewWeek] || ''
+  });
 
   return (
     <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
@@ -91,6 +130,34 @@ export const SeatingPreview: React.FC<SeatingPreviewProps> = ({
                 {cls.className || `Lớp ${idx + 1}`} ({cls.students.length} HS)
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Xem từng tuần: danh sách chia hai nửa, giống trang tuần trong file Excel */}
+      {currentClass && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-700 mr-1">Xem tuần:</span>
+            {Array.from({ length: 35 }, (_, week) => (
+              <button
+                key={week}
+                type="button"
+                onClick={() => setPreviewWeek(week)}
+                className={`min-w-8 px-1.5 py-1 rounded text-xs font-semibold cursor-pointer ${
+                  previewWeek === week ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {week + 1}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">
+            Tuần {previewWeek + 1}: danh sách lớp chia hai nửa ngang, giống file chiếu. File Excel có mục lục ở trang đầu, rồi mỗi tuần một trang.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <WeekHalfTable rows={weekStudents.slice(0, weekMid).map(toWeekRow)} />
+            <WeekHalfTable rows={weekStudents.slice(weekMid).map(toWeekRow)} />
           </div>
         </div>
       )}

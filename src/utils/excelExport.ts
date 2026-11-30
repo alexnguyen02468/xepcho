@@ -2,17 +2,36 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { ClassSeatingResult } from '../types';
 import { computeClassMachineStats } from './seatingLogic';
+import { isNewMachine } from './labSeatingAssign';
+import { writeClassWeekSheet } from './practiceWeekSheet';
+
+export interface RoomMachineSplit {
+  goodCount: number;
+  oldCount: number;
+  newCount: number;
+  /** true: danh sách máy mới lấy từ file Excel; false: mặc định máy 19–32. */
+  fromFile: boolean;
+}
+
+const STAT_BORDER = {
+  top: { style: 'thin' as const, color: { argb: 'FF94A3B8' } },
+  bottom: { style: 'thin' as const, color: { argb: 'FF94A3B8' } },
+  left: { style: 'thin' as const, color: { argb: 'FF94A3B8' } },
+  right: { style: 'thin' as const, color: { argb: 'FF94A3B8' } },
+};
 
 /**
- * Xuất file Excel chuẩn cấu trúc bằng ExcelJS:
- * Sheet 1 (Đầu tiên): Thống kê phân bổ máy (Số máy ngồi 1 HS, 2 HS, 3 HS) của từng lớp
- * Sheet 2 trở đi: Chi tiết xếp chỗ 35 tuần của từng lớp (37 cột: STT, Họ và tên, Tuần 1 .. Tuần 35)
+ * Xuất file Excel giống chức năng 7 của pcgd:
+ * Sheet 1: Thống kê phân bổ máy (số máy ngồi 1 HS, 2 HS, 3 HS) của từng lớp.
+ * Sheet 2 trở đi: mỗi lớp một sheet. Trang đầu là mục lục tuần 1–35 (nhấn để tới đúng trang),
+ * mỗi tuần sau đó đúng một trang A4 ngang, danh sách lớp chia hai nửa, có liên kết quay lại mục lục.
  */
 export async function downloadExcelFromData(
   classesToExport: ClassSeatingResult[],
   totalMachines: number,
   goodMachinesCount: number,
-  parsedBrokenList: number[]
+  parsedBrokenList: number[],
+  roomMachineSplit: RoomMachineSplit
 ): Promise<void> {
   if (!classesToExport || classesToExport.length === 0) return;
   const workbook = new ExcelJS.Workbook();
@@ -40,51 +59,39 @@ export async function downloadExcelFromData(
   statsWs.mergeCells('A1:I1');
   const titleCell = statsWs.getCell('A1');
   titleCell.value = 'BẢNG TỔNG HỢP & THỐNG KÊ PHÂN BỔ MÁY THỰC HÀNH';
-  titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  statsWs.getRow(1).height = 34;
+  statsWs.getRow(1).height = 40;
 
   // Dòng 2: Thông tin cấu hình phòng máy
   statsWs.mergeCells('A2:I2');
   const subTitleCell = statsWs.getCell('A2');
   const brokenText = parsedBrokenList.length > 0 ? `Máy hỏng: ${parsedBrokenList.length} máy (${parsedBrokenList.join(', ')})` : 'Máy hỏng: 0 máy';
-  subTitleCell.value = `Tổng số máy: ${totalMachines} máy | ${brokenText} | Số máy tốt hoạt động: ${goodMachinesCount} máy | Tổng số lớp: ${classesToExport.length} lớp`;
-  subTitleCell.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF334155' } };
+  const newSource = roomMachineSplit.fromFile ? 'theo file Excel' : 'mặc định 19–32';
+  subTitleCell.value = `Tổng số máy: ${totalMachines} máy | ${brokenText} | Số máy tốt hoạt động: ${roomMachineSplit.goodCount} máy (máy cũ: ${roomMachineSplit.oldCount}, máy mới: ${roomMachineSplit.newCount}, ${newSource}) | Tổng số lớp: ${classesToExport.length} lớp`;
+  subTitleCell.font = { name: 'Arial', size: 12, italic: true, color: { argb: 'FF334155' } };
   subTitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
   subTitleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  statsWs.getRow(2).height = 22;
+  statsWs.getRow(2).height = 28;
 
   // Dòng 3: Dòng trống phân cách
-  statsWs.getRow(3).height = 8;
+  statsWs.getRow(3).height = 10;
 
-  // Dòng 4: Header bảng thống kê
+  // Dòng 4: Header bảng thống kê (font 15, tiêu đề màu đỏ, kẻ viền)
   const statHeaderRow = statsWs.getRow(4);
-  statHeaderRow.height = 28;
+  statHeaderRow.height = 38;
   const statHeaders = [
-    { col: 1, text: 'STT', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
-    { col: 2, text: 'Lớp', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
-    { col: 3, text: 'Sĩ số (HS)', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
-    { col: 4, text: 'Số máy tốt', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
-    { col: 5, text: 'Máy ngồi 1 HS', fg: 'FFD1FAE5', fontColor: 'FF065F46' },
-    { col: 6, text: 'Máy ngồi 2 HS', fg: 'FFFEF3C7', fontColor: 'FF92400E' },
-    { col: 7, text: 'Máy ngồi 3 HS', fg: 'FFEDE9FE', fontColor: 'FF5B21B6' },
-    { col: 8, text: 'Máy trống (0 HS)', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
-    { col: 9, text: 'Đánh giá phân bổ máy', fg: 'FFE2E8F0', fontColor: 'FF0F172A' },
+    'STT', 'Lớp', 'Sĩ số (HS)', 'Số máy tốt', 'Máy ngồi 1 HS',
+    'Máy ngồi 2 HS', 'Máy ngồi 3 HS', 'Máy trống (0 HS)', 'Đánh giá phân bổ máy'
   ];
-
-  statHeaders.forEach(h => {
-    const cell = statHeaderRow.getCell(h.col);
-    cell.value = h.text;
-    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: h.fontColor } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: h.fg } };
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    cell.border = {
-      top: { style: 'thin', color: { argb: 'FF94A3B8' } },
-      bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
-      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
-      right: { style: 'thin', color: { argb: 'FF94A3B8' } },
-    };
+  statHeaders.forEach((text, idx) => {
+    const cell = statHeaderRow.getCell(idx + 1);
+    cell.value = text;
+    cell.font = { name: 'Arial', size: 15, bold: true, color: { argb: 'FFDC2626' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = STAT_BORDER;
   });
 
   let sumStudents = 0;
@@ -98,7 +105,7 @@ export async function downloadExcelFromData(
 
   classesToExport.forEach((item, cIdx) => {
     const gMachines = item.totalGoodMachines ?? goodMachinesCount;
-    const stats = computeClassMachineStats(item.students.length, gMachines);
+    const stats = item.weekStats ?? computeClassMachineStats(item.students.length, gMachines);
 
     sumStudents += item.students.length;
     sum1HSMachines += stats.count1HS;
@@ -109,14 +116,14 @@ export async function downloadExcelFromData(
     sum3HSStudents += stats.students3HS;
     sum0HSMachines += stats.count0HS;
 
-    let assessment = 'Đủ máy, 100% ngồi 1 HS/máy';
-    if (stats.count3HS > 0) {
-      assessment = `Thiếu máy, phải ghép 3 HS (${stats.count3HS} máy)`;
-    } else if (stats.count2HS > 0 && stats.count1HS > 0) {
-      assessment = `Xen kẽ ${stats.count2HS} máy ngồi 2 HS & ${stats.count1HS} máy ngồi 1 HS`;
-    } else if (stats.count2HS > 0) {
-      assessment = `Chia đều tất cả ${stats.count2HS} máy ngồi 2 HS`;
-    }
+    const assessment = item.assessmentNote
+      ?? (stats.count3HS > 0
+        ? `Thiếu máy, phải ghép 3 HS (${stats.count3HS} máy)`
+        : stats.count2HS > 0 && stats.count1HS > 0
+          ? `Xen kẽ ${stats.count2HS} máy ngồi 2 HS & ${stats.count1HS} máy ngồi 1 HS`
+          : stats.count2HS > 0
+            ? `Chia đều tất cả ${stats.count2HS} máy ngồi 2 HS`
+            : 'Đủ máy, 100% ngồi 1 HS/máy');
 
     const row = statsWs.addRow({
       stt: cIdx + 1,
@@ -129,37 +136,28 @@ export async function downloadExcelFromData(
       m0hs: stats.count0HS > 0 ? `${stats.count0HS} máy` : '0 máy',
       note: assessment,
     });
-    row.height = 23;
+    row.height = 32;
 
-    const isEven = cIdx % 2 === 0;
+    const rowBgColor = cIdx % 2 === 0 ? 'FFFFFFFF' : 'FFF0F7FF';
     row.eachCell((cell, colNumber) => {
+      // Cột số máy (cột 4–8) màu xanh dương
+      const isMachineCol = colNumber >= 4 && colNumber <= 8;
       cell.font = {
         name: 'Arial',
-        size: 10,
-        bold: colNumber === 2,
-        color: { argb: 'FF1F2937' }
+        size: 15,
+        bold: colNumber === 2 || isMachineCol,
+        color: { argb: isMachineCol ? 'FF1D4ED8' : 'FF1F2937' }
       };
-      if (!isEven) {
-        cell.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'FFF8FAFC' }
-        };
-      }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBgColor } };
       cell.alignment = {
         vertical: 'middle',
         horizontal: colNumber === 2 || colNumber === 9 ? 'left' : 'center'
       };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-      };
+      cell.border = STAT_BORDER;
     });
   });
 
-  // Dòng tổng cộng (Summary Row)
+  // Dòng tổng cộng
   const totalRow = statsWs.addRow({
     stt: 'Tổng',
     className: `${classesToExport.length} lớp`,
@@ -171,9 +169,15 @@ export async function downloadExcelFromData(
     m0hs: `${sum0HSMachines} lượt máy`,
     note: 'Tổng hợp toàn trường',
   });
-  totalRow.height = 26;
+  totalRow.height = 34;
   totalRow.eachCell((cell, colNumber) => {
-    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+    const isMachineCol = colNumber >= 4 && colNumber <= 8;
+    cell.font = {
+      name: 'Arial',
+      size: 15,
+      bold: true,
+      color: { argb: isMachineCol ? 'FF1D4ED8' : (colNumber === 1 || colNumber === 2 ? 'FFDC2626' : 'FF0F172A') }
+    };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
     cell.alignment = {
       vertical: 'middle',
@@ -182,85 +186,29 @@ export async function downloadExcelFromData(
     cell.border = {
       top: { style: 'medium', color: { argb: 'FF64748B' } },
       bottom: { style: 'medium', color: { argb: 'FF64748B' } },
-      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      right: { style: 'thin', color: { argb: 'FF94A3B8' } },
     };
   });
 
+  // Tự giãn bề rộng cột theo nội dung (phù hợp font 15)
+  statsWs.columns.forEach((column) => {
+    let maxLen = 0;
+    column.eachCell?.({ includeEmpty: true }, (cell) => {
+      const valStr = cell.value != null ? String(cell.value) : '';
+      if (valStr.length > maxLen) maxLen = valStr.length;
+    });
+    column.width = Math.max(Math.ceil(maxLen * 1.35) + 6, 14);
+  });
+
   // ==========================================
-  // SHEET 2 TRỞ ĐI: TỪNG LỚP KÈM ĐẦY ĐỦ 37 CỘT
+  // SHEET 2 TRỞ ĐI: MỖI LỚP MỘT SHEET, MỤC LỤC + 35 TRANG TUẦN
   // ==========================================
   classesToExport.forEach((item, classIdx) => {
     const rawName = item.className || `Lop_${classIdx + 1}`;
     const safeSheetName = rawName.replace(/[\\/?*[\]:]/g, '_').substring(0, 31) || `Lop ${classIdx + 1}`;
     const ws = workbook.addWorksheet(safeSheetName);
-
-    // Cấu hình chính xác 37 cột: STT, Họ và tên, Tuần 1 đến Tuần 35
-    ws.columns = [
-      { header: 'STT', key: 'stt', width: 8 },
-      { header: 'Họ và tên', key: 'name', width: 28 },
-      ...Array.from({ length: 35 }, (_, i) => ({
-        header: `Tuần ${i + 1}`,
-        key: `week_${i + 1}`,
-        width: 16
-      }))
-    ];
-
-    // Định dạng dòng tiêu đề (Dòng 1)
-    const headerRow = ws.getRow(1);
-    headerRow.height = 28;
-    headerRow.eachCell((cell) => {
-      cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF1E3A8A' } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E7FF' } };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      };
-    });
-
-    // Ghi dữ liệu từng học sinh kèm 35 tuần
-    item.students.forEach((std, sIdx) => {
-      const rowData: Record<string, any> = {
-        stt: std.stt ?? (sIdx + 1),
-        name: std.name,
-      };
-      for (let w = 1; w <= 35; w++) {
-        rowData[`week_${w}`] = std.weeks[w - 1] || '';
-      }
-      const dataRow = ws.addRow(rowData);
-      dataRow.height = 22;
-
-      const isEven = sIdx % 2 === 0;
-      dataRow.eachCell((cell, colNumber) => {
-        const isName = colNumber === 2;
-        cell.font = {
-          name: 'Arial',
-          size: 10,
-          bold: isName,
-          color: { argb: 'FF1F2937' }
-        };
-        if (!isEven) {
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFF8FAFC' }
-          };
-        }
-        cell.alignment = {
-          vertical: 'middle',
-          horizontal: isName ? 'left' : 'center'
-        };
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        };
-      });
-    });
+    writeClassWeekSheet(ws, item);
   });
 
   const buffer = await workbook.xlsx.writeBuffer();
@@ -271,7 +219,8 @@ export async function downloadExcelFromData(
 }
 
 /**
- * Tải file Excel mẫu khai báo máy hỏng
+ * Tải file Excel mẫu khai báo máy: Số máy | Bị hỏng | Máy mới (đánh dấu x).
+ * Mặc định đánh dấu máy 19–32 là máy mới, giáo viên sửa lại theo phòng thật.
  */
 export async function downloadBrokenMachinesTemplate(totalMachines: number): Promise<void> {
   const workbook = new ExcelJS.Workbook();
@@ -279,7 +228,8 @@ export async function downloadBrokenMachinesTemplate(totalMachines: number): Pro
 
   ws.columns = [
     { header: 'Số máy', key: 'soMay', width: 14 },
-    { header: 'Bị hỏng', key: 'biHong', width: 16 }
+    { header: 'Bị hỏng', key: 'biHong', width: 14 },
+    { header: 'Máy mới', key: 'mayMoi', width: 14 }
   ];
 
   const headerRow = ws.getRow(1);
@@ -294,10 +244,12 @@ export async function downloadBrokenMachinesTemplate(totalMachines: number): Pro
   for (let i = 1; i <= count; i++) {
     const row = ws.addRow({
       soMay: i,
-      biHong: '' // Đánh dấu 'x' nếu hỏng
+      biHong: '', // Đánh dấu 'x' nếu hỏng
+      mayMoi: isNewMachine(i) ? 'x' : ''
     });
-    row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
-    row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

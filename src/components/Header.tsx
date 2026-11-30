@@ -66,10 +66,10 @@ export const Header: React.FC<HeaderProps> = ({ totalMachines, onLoadSampleData 
                 <strong>Nguồn file:</strong> Chọn hoặc kéo thả File Excel danh sách học sinh vào khung bên dưới. Hệ thống tự động nhận diện và chỉ trích xuất 2 cột <strong>STT</strong> và <strong>Họ và tên</strong> (tự động bỏ qua Mã HS, Ngày sinh, Giới tính, v.v.).
               </li>
               <li>
-                <strong>Khai báo máy hỏng:</strong> Có thể nhập tay danh sách máy hư (ví dụ: <code>4, 6, 8, 11</code>) hoặc <strong>nhập file Excel máy hỏng</strong> (Cột A là Số máy, Cột B là "Bị hỏng" đánh dấu chữ <code>x</code> hoặc <code>X</code>).
+                <strong>Khai báo máy:</strong> Có thể nhập tay danh sách máy hư (ví dụ: <code>4, 6, 8, 11</code>) hoặc nhập file Excel gồm cột <strong>Số máy</strong>, <strong>Bị hỏng</strong>, <strong>Máy mới</strong> (đánh dấu <code>x</code> hoặc <code>X</code>). Số máy của phòng được đếm từ cột Số máy. Máy không đánh dấu ở cột Máy mới là máy cũ; không có cột Máy mới thì tạm coi máy 19–32 là máy mới. Máy hỏng không được xếp chỗ.
               </li>
               <li>
-                <strong>Xếp chỗ & Xuất Excel:</strong> Bấm nút <strong>"Xếp chỗ & Xuất Excel"</strong>, hệ thống tự động xuất file Excel trong đó <strong>Sheet 1 là Bảng thống kê phân bổ máy</strong> (số máy ngồi 1 HS, 2 HS, 3 HS của từng lớp), các <strong>Sheet tiếp theo là chi tiết 35 tuần của từng lớp</strong> (37 cột: STT, Họ và tên, Tuần 1 đến Tuần 35).
+                <strong>Xếp chỗ & Xuất Excel:</strong> Bấm nút <strong>"Xếp chỗ & Xuất Excel"</strong>. Hệ thống xếp 35 tuần: tuần này ngồi máy cũ thì tuần sau ngồi máy mới; máy có 2–3 học sinh thì <strong>cả nhóm</strong> đều ghi "Ngồi chung Máy...". File Excel: <strong>Sheet 1 là Bảng thống kê phân bổ máy</strong>; mỗi lớp một sheet, <strong>trang đầu là mục lục tuần 1–35</strong> (nhấn để tới đúng trang), mỗi tuần một trang ngang A4, danh sách lớp chia hai nửa, có liên kết quay lại mục lục.
               </li>
             </ul>
           </div>

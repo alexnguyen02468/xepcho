@@ -8,6 +8,10 @@ export interface ClassSeatingResult {
   className: string;
   students: StudentAssignment[];
   totalGoodMachines?: number;
+  /** Thống kê máy của tuần 1 theo đúng nhãn đã xếp (luân phiên máy cũ/mới). */
+  weekStats?: ClassMachineStats;
+  /** Đánh giá phân bổ máy ghi vào sheet thống kê. */
+  assessmentNote?: string;
 }
 
 export interface ClassMachineStats {
@@ -33,4 +37,8 @@ export interface BrokenFileStatus {
   brokenCount: number;
   totalInFile: number;
   brokenList: number[];
+  machineCount: number;
+  maxMachineNumber: number;
+  newList: number[];
+  hasNewColumn: boolean;
 }

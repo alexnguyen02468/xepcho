@@ -10,13 +10,15 @@ import {
   BrokenFileStatus
 } from './types';
 import {
-  generate35WeekSeating,
+  buildClassSeating,
   getSampleClasses
 } from './utils/seatingLogic';
 import {
   downloadExcelFromData,
-  downloadBrokenMachinesTemplate
+  downloadBrokenMachinesTemplate,
+  RoomMachineSplit
 } from './utils/excelExport';
+import { isNewMachine, listGoodMachines } from './utils/labSeatingAssign';
 
 export default function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -36,6 +38,8 @@ export default function App() {
   // States for broken machines Excel file
   const [brokenExcelFile, setBrokenExcelFile] = useState<File | null>(null);
   const [brokenFileStatus, setBrokenFileStatus] = useState<BrokenFileStatus | null>(null);
+  // Danh sách máy mới đọc từ cột "Máy mới" của file Excel; null = mặc định máy 19–32
+  const [newMachinesFromFile, setNewMachinesFromFile] = useState<number[] | null>(null);
 
   // Parse broken machines list
   const parsedBrokenList = useMemo(() => {
@@ -50,6 +54,18 @@ export default function App() {
   }, [brokenMachinesStr]);
 
   const goodMachinesCount = Math.max(0, totalMachines - parsedBrokenList.length);
+
+  const roomMachineSplit = useMemo<RoomMachineSplit>(() => {
+    const good = listGoodMachines(totalMachines, parsedBrokenList);
+    const newSet = newMachinesFromFile ? new Set(newMachinesFromFile) : null;
+    const newCount = good.filter(id => newSet ? newSet.has(id) : isNewMachine(id)).length;
+    return {
+      goodCount: good.length,
+      oldCount: good.length - newCount,
+      newCount,
+      fromFile: newSet != null
+    };
+  }, [totalMachines, parsedBrokenList, newMachinesFromFile]);
 
   // Phân tích và nạp danh sách học sinh
   const handleSelectStudentFile = (selectedFile: File) => {
@@ -134,28 +150,20 @@ export default function App() {
   // Nạp dữ liệu mẫu thử nghiệm
   const handleLoadSampleData = () => {
     const sampleClasses = getSampleClasses();
-    const brokenMachines = new Set(parsedBrokenList);
-    const goodMachines: number[] = [];
-    for (let i = 1; i <= totalMachines; i++) {
-      if (!brokenMachines.has(i)) {
-        goodMachines.push(i);
-      }
-    }
+    const goodMachines = listGoodMachines(totalMachines, parsedBrokenList);
 
     if (goodMachines.length === 0) {
       alert('Vui lòng kiểm tra lại cấu hình: cần ít nhất 1 máy tính tốt!');
       return;
     }
 
-    const computed: ClassSeatingResult[] = sampleClasses.map((cls) => ({
-      className: cls.className,
-      totalGoodMachines: goodMachines.length,
-      students: generate35WeekSeating(
-        cls.students.map(s => ({ stt: s.stt, name: s.name })),
-        goodMachines,
-        assignShared
-      )
-    }));
+    const computed: ClassSeatingResult[] = sampleClasses.map((cls) => buildClassSeating(
+      cls.className,
+      cls.students.map(s => ({ stt: s.stt, name: s.name })),
+      goodMachines,
+      assignShared,
+      newMachinesFromFile
+    ));
 
     setResultClasses(computed);
     setSelectedClassIdx(0);
@@ -169,14 +177,7 @@ export default function App() {
     if (!file) return;
     setIsProcessing(true);
     try {
-      const brokenMachines = new Set(parsedBrokenList);
-      const goodMachines: number[] = [];
-      for (let i = 1; i <= totalMachines; i++) {
-        if (!brokenMachines.has(i)) {
-          goodMachines.push(i);
-        }
-      }
-
+      const goodMachines = listGoodMachines(totalMachines, parsedBrokenList);
       const countGood = goodMachines.length;
       if (countGood <= 0) {
         alert('Không có máy tính hoạt động tốt để xếp!');
@@ -331,13 +332,10 @@ export default function App() {
 
             totalStudentsProcessed += N;
 
-            const assignments = generate35WeekSeating(students, goodMachines, assignShared);
-
-            computedClasses.push({
-              className: sheetName,
-              totalGoodMachines: countGood,
-              students: assignments
-            });
+            // Tuần lẻ / tuần chẵn đảo nhóm máy cũ ↔ máy mới (giống chức năng 7 của pcgd)
+            computedClasses.push(
+              buildClassSeating(sheetName, students, goodMachines, assignShared, newMachinesFromFile)
+            );
           });
 
           if (computedClasses.length === 0) {
@@ -346,14 +344,14 @@ export default function App() {
             return;
           }
 
-          // Xuất file Excel chuẩn ExcelJS có đầy đủ 37 cột và Sheet 1 là Thống kê
-          await downloadExcelFromData(computedClasses, totalMachines, countGood, parsedBrokenList);
+          // Sheet 1 thống kê; mỗi lớp: mục lục tuần 1–35, rồi mỗi tuần một trang ngang chia hai nửa
+          await downloadExcelFromData(computedClasses, totalMachines, countGood, parsedBrokenList, roomMachineSplit);
 
           // Cập nhật kết quả vào state để người dùng xem trực tiếp trên web
           setResultClasses(computedClasses);
           setSelectedClassIdx(0);
           setProcessSuccessMessage(
-            `Đã xuất thành công file xếp chỗ cho ${computedClasses.length} lớp (${totalStudentsProcessed} học sinh)! File Excel đã được tải về máy tính.`
+            `Đã xuất thành công file xếp chỗ cho ${computedClasses.length} lớp (${totalStudentsProcessed} học sinh)! Học sinh luân phiên máy cũ và máy mới qua 35 tuần. Máy có 2–3 học sinh thì cả nhóm đều ghi "Ngồi chung Máy...".`
           );
           setIsProcessing(false);
         } catch (err) {
@@ -373,7 +371,7 @@ export default function App() {
 
   const handleExportAllExcel = () => {
     if (resultClasses.length === 0) return;
-    downloadExcelFromData(resultClasses, totalMachines, goodMachinesCount, parsedBrokenList);
+    downloadExcelFromData(resultClasses, totalMachines, goodMachinesCount, parsedBrokenList, roomMachineSplit);
   };
 
   return (
@@ -406,6 +404,8 @@ export default function App() {
             brokenFileStatus={brokenFileStatus}
             setBrokenFileStatus={setBrokenFileStatus}
             onDownloadBrokenTemplate={() => downloadBrokenMachinesTemplate(totalMachines)}
+            setNewMachinesFromFile={setNewMachinesFromFile}
+            roomMachineSplit={roomMachineSplit}
           />
 
           {/* Student Upload & Execution */}
