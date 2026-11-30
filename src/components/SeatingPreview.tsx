@@ -230,7 +230,11 @@ export const SeatingPreview: React.FC<SeatingPreviewProps> = ({
                                   : 'bg-emerald-50 text-emerald-900 border border-emerald-200'
                               }`}
                             >
-                              {seat}
+                              {splitSeatRuns(seat).map((run, runIndex) => (
+                                <span key={runIndex} className={run.kind === 'machine' ? 'text-red-600 font-bold' : undefined}>
+                                  {run.text}
+                                </span>
+                              ))}
                             </span>
                           </td>
                         );
