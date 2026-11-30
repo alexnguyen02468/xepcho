@@ -350,8 +350,15 @@ export default function App() {
           // Cập nhật kết quả vào state để người dùng xem trực tiếp trên web
           setResultClasses(computedClasses);
           setSelectedClassIdx(0);
+          // Chỉ luân phiên khi phòng có cả máy cũ và máy mới (đã đánh dấu cột Máy mới)
+          const alternates = roomMachineSplit.oldCount > 0 && roomMachineSplit.newCount > 0;
+          const rotationText = alternates
+            ? 'Học sinh luân phiên máy cũ và máy mới qua 35 tuần.'
+            : roomMachineSplit.hasNewMachines
+              ? 'Không đủ cả máy cũ và máy mới để luân phiên.'
+              : 'Không chỉ định máy mới, các máy như nhau (không luân phiên).';
           setProcessSuccessMessage(
-            `Đã xuất thành công file xếp chỗ cho ${computedClasses.length} lớp (${totalStudentsProcessed} học sinh)! Học sinh luân phiên máy cũ và máy mới qua 35 tuần. Máy có 2–3 học sinh thì cả nhóm đều ghi "Ngồi chung Máy...".`
+            `Đã xuất thành công file xếp chỗ cho ${computedClasses.length} lớp (${totalStudentsProcessed} học sinh)! ${rotationText} Máy có 2–3 học sinh thì cả nhóm đều ghi "Ngồi chung Máy...".`
           );
           setIsProcessing(false);
         } catch (err) {
