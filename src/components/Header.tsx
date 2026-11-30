@@ -37,7 +37,7 @@ export const Header: React.FC<HeaderProps> = ({ totalMachines, onLoadSampleData 
             type="button"
             onClick={onLoadSampleData}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors shadow-2xs cursor-pointer"
-            title="Nạp ngay 2 lớp mẫu (10A1, 10A2) để xem thử kết quả"
+            title="Nạp ngay 2 lớp mẫu (9A1, 9A2) để xem thử kết quả"
           >
             <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
             <span>Thử dữ liệu mẫu</span>
