@@ -2,15 +2,14 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { ClassSeatingResult } from '../types';
 import { computeClassMachineStats } from './seatingLogic';
-import { isNewMachine } from './labSeatingAssign';
 import { writeClassWeekSheet } from './practiceWeekSheet';
 
 export interface RoomMachineSplit {
   goodCount: number;
   oldCount: number;
   newCount: number;
-  /** true: danh sách máy mới lấy từ file Excel; false: mặc định máy 19–32. */
-  fromFile: boolean;
+  /** false: không chỉ định máy mới, mọi máy như nhau (không luân phiên). */
+  hasNewMachines: boolean;
 }
 
 const STAT_BORDER = {
@@ -68,8 +67,10 @@ export async function downloadExcelFromData(
   statsWs.mergeCells('A2:I2');
   const subTitleCell = statsWs.getCell('A2');
   const brokenText = parsedBrokenList.length > 0 ? `Máy hỏng: ${parsedBrokenList.length} máy (${parsedBrokenList.join(', ')})` : 'Máy hỏng: 0 máy';
-  const newSource = roomMachineSplit.fromFile ? 'theo file Excel' : 'mặc định 19–32';
-  subTitleCell.value = `Tổng số máy: ${totalMachines} máy | ${brokenText} | Số máy tốt hoạt động: ${roomMachineSplit.goodCount} máy (máy cũ: ${roomMachineSplit.oldCount}, máy mới: ${roomMachineSplit.newCount}, ${newSource}) | Tổng số lớp: ${classesToExport.length} lớp`;
+  const machineKinds = roomMachineSplit.hasNewMachines
+    ? `máy cũ: ${roomMachineSplit.oldCount}, máy mới: ${roomMachineSplit.newCount}`
+    : 'không chỉ định máy mới, các máy như nhau';
+  subTitleCell.value = `Tổng số máy: ${totalMachines} máy | ${brokenText} | Số máy tốt hoạt động: ${roomMachineSplit.goodCount} máy (${machineKinds}) | Tổng số lớp: ${classesToExport.length} lớp`;
   subTitleCell.font = { name: 'Arial', size: 12, italic: true, color: { argb: 'FF334155' } };
   subTitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
   subTitleCell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -220,7 +221,7 @@ export async function downloadExcelFromData(
 
 /**
  * Tải file Excel mẫu khai báo máy: Số máy | Bị hỏng | Máy mới (đánh dấu x).
- * Mặc định đánh dấu máy 19–32 là máy mới, giáo viên sửa lại theo phòng thật.
+ * Cột Máy mới để trống: giáo viên đánh x máy mới nếu muốn luân phiên máy cũ/mới; để trống thì mọi máy như nhau.
  */
 export async function downloadBrokenMachinesTemplate(totalMachines: number): Promise<void> {
   const workbook = new ExcelJS.Workbook();
@@ -245,7 +246,7 @@ export async function downloadBrokenMachinesTemplate(totalMachines: number): Pro
     const row = ws.addRow({
       soMay: i,
       biHong: '', // Đánh dấu 'x' nếu hỏng
-      mayMoi: isNewMachine(i) ? 'x' : ''
+      mayMoi: '' // Đánh dấu 'x' nếu là máy mới
     });
     row.eachCell({ includeEmpty: true }, (cell) => {
       cell.alignment = { vertical: 'middle', horizontal: 'center' };

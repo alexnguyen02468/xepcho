@@ -134,7 +134,9 @@ export function buildClassSeating(
     ? (sameMachineMix(week1Stats, week2Stats)
       ? `Luân phiên máy cũ/máy mới mỗi tuần. ${describeMachineMix(week1Stats)}`
       : `Luân phiên máy cũ/máy mới. Tuần lẻ: ${describeMachineMix(week1Stats)}. Tuần chẵn: ${describeMachineMix(week2Stats)}`)
-    : `Không đủ cả máy cũ và máy mới để luân phiên. ${describeMachineMix(week1Stats)}`;
+    : plan.newCount === 0
+      ? `Không chỉ định máy mới, các máy như nhau. ${describeMachineMix(week1Stats)}`
+      : `Không đủ cả máy cũ và máy mới để luân phiên. ${describeMachineMix(week1Stats)}`;
 
   return {
     className,

@@ -144,7 +144,7 @@ export const SeatingStats: React.FC<SeatingStatsProps> = ({
               <span>Số máy tốt: <strong>{curGoodMachines} máy</strong></span>
             </div>
             <div>
-              <span>Kế hoạch: <strong>35 tuần, máy cũ ↔ máy mới</strong>{curClass.assessmentNote ? ` — ${curClass.assessmentNote}` : ''}</span>
+              <span>Kế hoạch: <strong>35 tuần</strong>{curClass.assessmentNote ? ` — ${curClass.assessmentNote}` : ''}</span>
             </div>
           </div>
 

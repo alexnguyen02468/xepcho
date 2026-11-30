@@ -181,8 +181,9 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
                   <strong>{brokenFileStatus.fileName}</strong>: <strong>{brokenFileStatus.brokenCount} máy hỏng</strong>
                   {brokenFileStatus.brokenList.length > 0 ? ` (${brokenFileStatus.brokenList.join(', ')})` : ''}
                   {brokenFileStatus.hasNewColumn
-                    ? `. Máy mới: ${brokenFileStatus.newList.length} (${brokenFileStatus.newList.join(', ') || 'không có'}). Còn lại là máy cũ.`
-                    : '. Không thấy cột Máy mới, tạm dùng máy 19–32.'}
+                    && brokenFileStatus.newList.length > 0
+                    ? `. Máy mới: ${brokenFileStatus.newList.length} (${brokenFileStatus.newList.join(', ')}). Còn lại là máy cũ.`
+                    : '. Không chỉ định máy mới, các máy như nhau.'}
                 </span>
               </div>
               <button
@@ -212,12 +213,20 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
           Hoạt động tốt: <strong>{goodMachinesCount}</strong> máy
         </span>
-        <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-900 border border-amber-200 px-3 py-1.5 rounded-lg font-medium">
-          Máy cũ: <strong>{roomMachineSplit.oldCount}</strong>
-        </span>
-        <span className="inline-flex items-center gap-1.5 bg-sky-50 text-sky-900 border border-sky-200 px-3 py-1.5 rounded-lg font-medium">
-          Máy mới{roomMachineSplit.fromFile ? '' : ' (19–32)'}: <strong>{roomMachineSplit.newCount}</strong>
-        </span>
+        {roomMachineSplit.hasNewMachines ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-900 border border-amber-200 px-3 py-1.5 rounded-lg font-medium">
+              Máy cũ: <strong>{roomMachineSplit.oldCount}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-sky-50 text-sky-900 border border-sky-200 px-3 py-1.5 rounded-lg font-medium">
+              Máy mới: <strong>{roomMachineSplit.newCount}</strong>
+            </span>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg font-medium">
+            Không chỉ định máy mới: các máy như nhau
+          </span>
+        )}
       </div>
 
       {/* Checkbox chia đều */}
@@ -234,7 +243,7 @@ export const MachineConfig: React.FC<MachineConfigProps> = ({
             Máy có 2–3 học sinh: cả nhóm đều ghi "Ngồi chung Máy..."
           </label>
           <p className="text-[11px] text-blue-800/90 mt-0.5 leading-relaxed">
-            Học sinh ngồi máy cũ tuần này thì tuần sau ngồi máy mới. Ghép đều 2 học sinh/máy, chỉ lên 3 khi nhóm đông hơn số máy của nhóm đó. Bỏ chọn nếu chỉ muốn ghi "Ngồi chung" mà không kèm số máy.
+            Có đánh dấu máy mới: học sinh ngồi máy cũ tuần này thì tuần sau ngồi máy mới (không đánh dấu thì các máy như nhau, không luân phiên). Phòng còn máy trống thì rải học sinh ra máy trống trước rồi mới ghép (khi đó vài em có thể ngồi lại cùng loại máy, xoay vòng các em). Ghép đều 2 học sinh/máy, chỉ lên 3 khi nhóm đông hơn số máy của nhóm đó. Bỏ chọn nếu chỉ muốn ghi "Ngồi chung" mà không kèm số máy.
           </p>
         </div>
       </div>

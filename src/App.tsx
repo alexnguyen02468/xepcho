@@ -18,7 +18,7 @@ import {
   downloadBrokenMachinesTemplate,
   RoomMachineSplit
 } from './utils/excelExport';
-import { isNewMachine, listGoodMachines } from './utils/labSeatingAssign';
+import { listGoodMachines } from './utils/labSeatingAssign';
 
 export default function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -38,7 +38,7 @@ export default function App() {
   // States for broken machines Excel file
   const [brokenExcelFile, setBrokenExcelFile] = useState<File | null>(null);
   const [brokenFileStatus, setBrokenFileStatus] = useState<BrokenFileStatus | null>(null);
-  // Danh sách máy mới đọc từ cột "Máy mới" của file Excel; null = mặc định máy 19–32
+  // Danh sách máy mới đọc từ cột "Máy mới" của file Excel; null/rỗng = không chỉ định, mọi máy như nhau
   const [newMachinesFromFile, setNewMachinesFromFile] = useState<number[] | null>(null);
 
   // Parse broken machines list
@@ -57,13 +57,13 @@ export default function App() {
 
   const roomMachineSplit = useMemo<RoomMachineSplit>(() => {
     const good = listGoodMachines(totalMachines, parsedBrokenList);
-    const newSet = newMachinesFromFile ? new Set(newMachinesFromFile) : null;
-    const newCount = good.filter(id => newSet ? newSet.has(id) : isNewMachine(id)).length;
+    const newSet = new Set(newMachinesFromFile ?? []);
+    const newCount = good.filter(id => newSet.has(id)).length;
     return {
       goodCount: good.length,
       oldCount: good.length - newCount,
       newCount,
-      fromFile: newSet != null
+      hasNewMachines: newCount > 0
     };
   }, [totalMachines, parsedBrokenList, newMachinesFromFile]);
 

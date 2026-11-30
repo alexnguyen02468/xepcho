@@ -1,17 +1,13 @@
 /**
  * Xếp chỗ thực hành 35 tuần.
  * Máy mới lấy từ file Excel (cột Máy mới đánh dấu x). Máy tốt còn lại là máy cũ.
- * Nếu không có danh sách máy mới từ file, tạm dùng máy 19–32.
- * Học sinh ngồi máy cũ tuần này thì tuần sau ngồi máy mới (và ngược lại).
+ * Không chỉ định máy mới (không có cột Máy mới hoặc không đánh x máy nào) thì mọi máy như nhau, không luân phiên.
+ * Có cả máy cũ và máy mới: học sinh ngồi máy cũ tuần này thì tuần sau ngồi máy mới (và ngược lại).
+ * Ngoại lệ: một dãy (cũ hoặc mới) phải ngồi chung trong khi dãy kia còn máy trống thì vài em được rải
+ * sang máy trống của dãy kia (tuần đó ngồi lại cùng loại máy), xoay vòng các em qua các tuần.
+ * Phòng không còn máy trống thì luân phiên giữ nguyên.
  * Máy có từ 2 học sinh trở lên: mọi học sinh trên máy đó đều ghi "Ngồi chung Máy ...".
  */
-
-export const NEW_MACHINE_MIN = 19;
-export const NEW_MACHINE_MAX = 32;
-
-export function isNewMachine(machineNo: number): boolean {
-  return machineNo >= NEW_MACHINE_MIN && machineNo <= NEW_MACHINE_MAX;
-}
 
 export interface MachineRoomSheet {
   broken: number[];
@@ -137,13 +133,12 @@ export function splitOldNewMachines(
   oldMachines: number[];
   newMachines: number[];
 } {
-  const useFileList = newMachineIds != null;
-  const newSet = useFileList ? new Set(newMachineIds) : null;
+  // Không chỉ định máy mới: mọi máy như nhau (cùng một dãy, không luân phiên).
+  const newSet = new Set(newMachineIds ?? []);
   const oldMachines: number[] = [];
   const newMachines: number[] = [];
   for (const id of goodMachines) {
-    const isNew = useFileList ? newSet!.has(id) : isNewMachine(id);
-    if (isNew) newMachines.push(id);
+    if (newSet.has(id)) newMachines.push(id);
     else oldMachines.push(id);
   }
   return { oldMachines, newMachines };
@@ -312,6 +307,67 @@ function assignCohortToPool(
   place(soloLocal, soloSeats);
 }
 
+/**
+ * Số học sinh ngồi ở dãy máy P trong một tuần.
+ * Luân phiên máy cũ/mới là luật, trừ khi một dãy phải ngồi chung trong lúc dãy kia còn máy trống:
+ * khi đó chuyển vừa đủ số em sang máy trống của dãy kia (không chuyển thêm).
+ * Phòng không còn máy trống thì giữ nguyên luân phiên.
+ */
+export function balancedPoolShare(cohortOnP: number, cohortOnQ: number, poolP: number, poolQ: number): number {
+  if (cohortOnP > poolP && cohortOnQ < poolQ) {
+    return cohortOnP - Math.min(cohortOnP - poolP, poolQ - cohortOnQ);
+  }
+  if (cohortOnQ > poolQ && cohortOnP < poolP) {
+    return cohortOnP + Math.min(cohortOnQ - poolQ, poolP - cohortOnP);
+  }
+  return cohortOnP;
+}
+
+/** Lấy `count` học sinh liên tiếp của nhóm, điểm bắt đầu xoay theo lượt để không dồn cho cùng các em. */
+function pickRotating(group: number[], count: number, visit: number): { moved: number[]; stay: number[] } {
+  const n = group.length;
+  if (count <= 0 || n === 0) return { moved: [], stay: group.slice() };
+  const start = (visit * count) % n;
+  const movedSet = new Set<number>();
+  for (let k = 0; k < Math.min(count, n); k++) movedSet.add((start + k) % n);
+  const moved: number[] = [];
+  const stay: number[] = [];
+  group.forEach((idx, i) => (movedSet.has(i) ? moved : stay).push(idx));
+  return { moved, stay };
+}
+
+/**
+ * Một tuần luân phiên: nhóm X sang dãy P, nhóm Y sang dãy Q.
+ * Nếu một dãy thiếu máy mà dãy kia còn chỗ, một số em của nhóm đông được rải sang dãy kia
+ * (tuần đó các em ngồi lại cùng loại máy), để tránh ngồi chung khi phòng còn máy trống.
+ */
+function assignBalancedWeek(
+  groupX: number[],
+  poolP: number[],
+  visitX: number,
+  groupY: number[],
+  poolQ: number[],
+  visitY: number,
+  labels: string[],
+  assignShared: boolean,
+  visitTotal: number
+): void {
+  const onP = balancedPoolShare(groupX.length, groupY.length, poolP.length, poolQ.length);
+  let onP_X = groupX;
+  let onQ_Y = groupY;
+  if (onP < groupX.length) {
+    const { moved, stay } = pickRotating(groupX, groupX.length - onP, visitX);
+    onP_X = stay;
+    onQ_Y = groupY.concat(moved);
+  } else if (onP > groupX.length) {
+    const { moved, stay } = pickRotating(groupY, onP - groupX.length, visitY);
+    onQ_Y = stay;
+    onP_X = groupX.concat(moved);
+  }
+  assignCohortToPool(onP_X, poolP, visitX, labels, assignShared, visitTotal);
+  assignCohortToPool(onQ_Y, poolQ, visitY, labels, assignShared, visitTotal);
+}
+
 export function buildPracticeSeating(
   studentCount: number,
   goodMachines: number[],
@@ -354,13 +410,19 @@ export function buildPracticeSeating(
   for (let w = 0; w < weekCount; w++) {
     const oddWeek = w % 2 === 0;
     if (oddWeek) {
-      assignCohortToPool(newFirst, newMachines, newFirstOnNew, weeks[w], assignShared, oddVisits);
-      assignCohortToPool(oldFirst, oldMachines, oldFirstOnOld, weeks[w], assignShared, oddVisits);
+      assignBalancedWeek(
+        newFirst, newMachines, newFirstOnNew,
+        oldFirst, oldMachines, oldFirstOnOld,
+        weeks[w], assignShared, oddVisits
+      );
       newFirstOnNew += 1;
       oldFirstOnOld += 1;
     } else {
-      assignCohortToPool(newFirst, oldMachines, newFirstOnOld, weeks[w], assignShared, evenVisits);
-      assignCohortToPool(oldFirst, newMachines, oldFirstOnNew, weeks[w], assignShared, evenVisits);
+      assignBalancedWeek(
+        newFirst, oldMachines, newFirstOnOld,
+        oldFirst, newMachines, oldFirstOnNew,
+        weeks[w], assignShared, evenVisits
+      );
       newFirstOnOld += 1;
       oldFirstOnNew += 1;
     }
